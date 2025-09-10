@@ -1,85 +1,74 @@
-"""Permissions personnalisées :
+from rest_framework import permissions
+from rest_framework.permissions import SAFE_METHODS
+from .models import Project, Issue, Comment
 
-- IsUser: exige un utilisateur authentifié
-- IsProjectContributor: accès autorisé si auteur ou contributeur du projet lié
-- IsAuthor: modification réservée à l'auteur de l'objet uniqument
-"""
-# from rest_framework import permissions
-# from users.models import Contributor
+#Ces méthodes retournent toujours un booléen car c'est ce qu'attend DRF pour décider
 
-# class IsUser(permissions.BasePermission):
-#     """Autorise tout utilisateur authentifié."""
-#     def has_permission(self, request, view):
-#         return request.user and request.user.is_authenticated
+ #classe de permission DRF instanciée par requête via permission_classes dans la vue et appelle ses méthodes
+class IsProjectContributorOrAuthor(permissions.BasePermission):
+    """
+    - POST / GET list/retrieve pour Issue/Comment : autorise si user est contributeur du projet (ou author du projet).
+    - PATCH/DELETE (update/destroy) : autorise uniquement si user est author de l'objet (ou is_staff).
+    - Pour Project.create : tout utilisateur authentifié peut créer (puis est ajouté en tant que contributeur dans perform_create).
+    """
+    # Vérifie si l'utilisateur est auteur ou contributeur du projet de cette manière :
+    # la méthode prend en paramètre l'utilisateur et le projet qui proviennent de la requête
+    # la méthode vérifie si la PK de l'user = project.author_id ou si l'user est dans project.contributors_project
+    # et retourne un booléen qui correspond à : True si l'utilisateur est auteur ou contributeur, False sinon
+    def _is_contributor_or_author(self, user, project):
+        return project.author_id == user.pk or project.contributors_project.filter(pk=user.pk).exists()
 
-# class IsProjectContributor(permissions.BasePermission):
-#     """Autorise l'accès si l'utilisateur est contributeur ou auteur du projet"""
-#     def is_contributor(self, user, project):
-#         for contributor in Contributor.objects.filter(project_id=project.id):
-#             if user == contributor.user_id:
-#                 return True
-#         return False
-
-# class IsAuthor(permissions.BasePermission):
-#     """Autorise uniquement l'auteur de l'objet"""
-#     def has_object_permission(self, request, view, obj):
-#         return hasattr(obj, 'author') and obj.author == request.user
-from rest_framework.permissions import BasePermission
-from .models import Project, Contributor
-
-class IsProjectContributor(BasePermission):
-    """Autorise l'accès si l'utilisateur est contributeur ou auteur du projet"""
-    def is_contributor(self, user, project):
-        if not user or not user.is_authenticated or not project:
-            return False
-        # Auteur accepté comme "contributeur"
-        if getattr(project, 'author', None) == user:
+    # cette méthode extrait le projet de l'objet qui provient de la requête donc depuis Project Issue Comment (introspection)
+    def _get_project_from_obj(self, obj):
+        # obj peut être Project, Issue, Comment
+        # cas Project
+        if isinstance(obj, Project):
+            return obj
+        # cas Issue (a un attribut project)
+        if hasattr(obj, 'project'):
+            return obj.project  # Issue has project
+        # cas Comment (a un attribut issue qui a un project)
+        if hasattr(obj, 'issue'):   # Comment
+            return obj.issue.project
+        return None
+    
+    #Méthode qui prend en paramètre la requête (donc avec l'utilisateur, la méthode), la vue et l'objet et retourne un booléen
+    def has_permission(self, request, view) -> bool:
+        #vérifie que l'utilisateur est authentifié
+        if not request.user.is_authenticated:
+            return False    
+         # anyone authenticated can create a Project
+        if getattr(view, 'basename', '') == 'project' and request.method == 'POST':
             return True
-        return Contributor.objects.filter(project_id=project, user_id=user).exists()
 
-class ContributorPermission(BasePermission):
-    def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
-            return False
+        # Create (POST Issue/Comment : vérifier contributeur du projet
+        if request.method == 'POST':
+            project_id = request.data.get('project')
+            if not project_id:
+                issue_id = request.data.get('issue')
+                if not issue_id:
+                    return False
+                issue = Issue.objects.get(pk=issue_id)
+                project = issue.project
+            else:
+                project = Project.objects.get(pk=project_id)
+            return self._is_contributor_or_author(request.user, project)
 
-        project = Project.objects.filter(id=view.kwargs.get('projects_pk')).first()
+        return True # GET, PATCH, DELETE → vérification sur l'objet
+
+    #méthode qui prend en paramètre la requête (donc avec l'utilisateur, la méthode), la vue et l'objet et retourne un booléen
+    def has_object_permission(self, request, view, obj):
+        project = self._get_project_from_obj(obj)
         if not project:
             return False
 
-        if view.action in ['retrieve', 'list']:
-            return IsProjectContributor().is_contributor(request.user, project)
-        elif view.action in ['update', 'partial_update', 'create', 'destroy']:
-            return request.user == project.author
+        # LIST / RETRIEVE (SAFE_METHODS) : contributor or project author
+        if request.method in SAFE_METHODS:
+            return self._is_contributor_or_author(request.user, project)
 
-class ProjectPermission(BasePermission):
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated)
+         # PATCH/DELETE : SEULEMENT l'auteur de l'objet
+        if request.method in ('PUT', 'PATCH', 'DELETE'):
+            return obj.author == request.user
 
-    def has_object_permission(self, request, view, obj):
-        if view.action in ['retrieve', 'list']:
-            return IsProjectContributor().is_contributor(request.user, obj)
-        elif view.action in ['update', 'partial_update', 'destroy']:
-            return request.user == obj.author
-        return False
-
-class IssuePermission(BasePermission):
-    def has_object_permission(self, request, view, obj):
-        if not request.user.is_authenticated:
-            return False
-
-        if view.action in ['retrieve', 'list', 'create']:
-            return IsProjectContributor().is_contributor(request.user, obj.project)
-        elif view.action in ['update', 'partial_update', 'destroy']:
-            return request.user == obj.author
-        return False
-
-class CommentPermission(BasePermission):
-    def has_object_permission(self, request, view, obj):
-        if not request.user.is_authenticated:
-            return False
-
-        if view.action in ['retrieve', 'list', 'create']:
-            return IsProjectContributor().is_contributor(request.user, obj.issue.project)
-        elif view.action in ['update', 'partial_update', 'destroy']:
-            return request.user == obj.author
+        # default deny
         return False

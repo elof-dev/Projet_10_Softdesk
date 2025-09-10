@@ -11,8 +11,8 @@
 - Des utilisteurs, projets, issues et comments ont déjà été créés.
 
 - Users :
-    - 1 : username : admin; password : admin
+    - 1 (superuser): username : admin; password : admin 
     - 2 : username : elodie; password : elodie
-    - 3 : username : thomas; password : thomas
-    - 4 : username : claire; password : claire
+    - 3 : username : claire; password : claire
+    - 4 : username : thomas; password : thomas
 

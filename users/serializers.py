@@ -7,19 +7,19 @@ class UserSerializer(serializers.ModelSerializer):
     - password: write-only (hashé via create_user)
     - birth_date: validation de l'âge >= 15 ans
     """
+    #rend le champs oblogatoire ici pour le laisser vide dans le model poru créer le superuser sans birthdate
+    birth_date = serializers.DateField(required=True)
+
     class Meta:
         model = User
         fields = [
             'id', 'username', 'password', 'email', 'birth_date',
-            'can_be_contacted', 'can_data_be_shared', 'first_name', 'last_name'
+            'can_be_contacted', 'can_data_be_shared', 'first_name', 'last_name', 'date_joined'
         ]
-        #contraintes
-        extra_kwargs = {
-            'password': {'write_only': True},
-            'first_name': {'required': True},
-            'last_name': {'required': True},
-            'birth_date': {'required': True},
-        }
+        #à la création d'un user, 'date_joined' est automatiquement défini et non remplissable
+        #pas besoin de rajouter read_only_fields sur 'id' car c'est un champ auto-généré et non modifiable
+        read_only_fields = ['date_joined']
+
 
     def validate_birth_date(self, value):
         """Vérifie que l'utilisateur a au moins 15 ans."""  
@@ -30,6 +30,8 @@ class UserSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        """Crée l'utilisateur en hashant le mot de passe (create_user)."""
+        """Crée l'utilisateur en hashant le mot de passe (create_user).Create laisserait le mdp en clair"""
         user = User.objects.create_user(**validated_data)
         return user
+    
+    

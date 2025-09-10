@@ -13,14 +13,19 @@ class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
 
+    #si on ne redéfini pas la méthode get_permissions, on aura les permissions par défaut donc juste IsAuthenticated
+    #ça retourne une liste d'instances de permissions
     def get_permissions(self):
         """Permissions par action pour sécuriser l'accès aux profils"""
-        if self.action in ['update', 'partial_update', 'destroy', 'retrieve']:
-            return [IsSelfOrAdmin()]
         if self.action == 'create':
+            #tout le monde même non connecté
             return [permissions.AllowAny()]
         if self.action == 'list':
             return [permissions.IsAdminUser()]
+        if self.action in ['update', 'partial_update', 'destroy', 'retrieve']:
+            return [IsSelfOrAdmin()]
+        
+        #toutes les autres actions retournent IsAuthenticated
         return [permissions.IsAuthenticated()]
 
 
