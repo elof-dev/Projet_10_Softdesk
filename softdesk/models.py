@@ -17,7 +17,7 @@ class Project(models.Model):
     author = models.ForeignKey(User, on_delete=models.CASCADE, related_name='projects_author')
     contributors_project = models.ManyToManyField(User, related_name='projects_contributors_project', blank=True)
     created_time = models.DateTimeField(auto_now_add=True)
-    is_deleted = models.BooleanField(default=False)
+
 
     def has_contributor(self, user):
         """Renvoie True si `user` est contributeur de ce projet."""
@@ -56,12 +56,10 @@ class Issue(models.Model):
         return f"{self.title} ({self.project})"
     
     def clean(self):
-        # validation utilisée par les forms/serializers
         if self.assignee and not self.project.contributors_project.filter(pk=self.assignee.pk).exists():
             raise ValidationError({'assignee': "L'utilisateur doit être contributeur du projet."})
 
     def save(self, *args, **kwargs):
-        # applique la validation avant sauvegarde pour éviter les incohérences
         self.full_clean()
         super().save(*args, **kwargs)
 

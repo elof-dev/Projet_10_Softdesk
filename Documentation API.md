@@ -30,18 +30,14 @@ Cette documentation décrit les endpoints principaux, l’authentification, les 
 - Champs obligatoires : name, description, type (back-end/front-end/iOS/Android)
 - Règles
   - À la création, l’auteur est automatiquement ajouté aux contributeurs
-  - Suppression logique: is_deleted=True afin de garder une trace des anciens projets
 
 ### Issue
-- Champs obligatoires : title, description, tag (bug/tâche/amélioration), priority (faible/moyenne/élevée), status (à faire/en cours/terminé)
+- Champs obligatoires : title, description, project_id, tag (bug/tâche/amélioration), priority (faible/moyenne/élevée), status (à faire/en cours/terminé)
 - Règles
   - L’assignee ne peut être qu'un ou plusieurs des contributeurs du projet
-  - Filtrage par projet via query param `?project=<project_id>`
 
 ### Comment
-- Champs obligatoires : description
-- Règles
-  - Filtrage par issue via query param `?issue=<issue_id>`
+- Champs obligatoires : description, issue_id
 
 ## Endpoints
 
@@ -89,19 +85,20 @@ Authorization: Bearer <token> - mettre le token récupéré
 ```
 
 ### Issues
-- GET `/api/issues/?project={project_id}` (contributeurs/auteur)
-- POST `/api/issues/?project={project_id}` (contributeurs/auteur)
+- GET `/api/issues/` (contributeurs/auteur)
+- POST `/api/issues/` (contributeurs/auteur)
 - GET `/api/issues/{id}/` (contributeurs/auteur)
 - PATCH `/api/issues/{id}/` (auteur)
 - DELETE `/api/issues/{id}/` (auteur)
 
 Exemple – création issue
 ```
-POST /api/issues/?project=1
+POST /api/issues/
 
 {
   "title": "Problème sur projet 1",
   "description": "description",
+  "project": project_id,
   "tag": "bug",
   "priority": "moyenne",
   "status": "à faire",
@@ -110,17 +107,18 @@ POST /api/issues/?project=1
 ```
 
 ### Comments
-- GET `/api/comments/?issue={issue_id}` (contributeurs/auteur)
-- POST `/api/comments/?issue={issue_id}` (contributeurs/auteur)
+- GET `/api/comments/` (contributeurs/auteur)
+- POST `/api/comments/` (contributeurs/auteur)
 - GET `/api/comments/{id}/` (contributeurs/auteur)
 - PATCH `/api/comments/{id}/` (auteur)
 - DELETE `/api/comments/{id}/` (auteur)
 
 Exemple – création commentaire
 ```
-POST /api/comments/?issue=10
+POST /api/comments/
 
 {
-  "description": "Je prends cette issue."
+  "description": "Je prends cette issue.",
+  "issue": issue_id
 }
 ```
